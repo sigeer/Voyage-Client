@@ -1,4 +1,21 @@
-/** Little-endian packet reader/writer matching the game server's InPacket/OutPacket. Strings are u16-length latin1. */
+/** Little-endian packet reader/writer matching the game server's InPacket/OutPacket. Strings are u16-length GBK. */
+
+const GBK = new TextDecoder('gbk');
+
+// The decoder's table backwards, character code -> GBK bytes: the browser decodes GBK but can't encode it
+// (TextEncoder only does UTF-8). ASCII maps to itself; what GBK hasn't got maps to 0.
+const gbkCode = new Uint16Array(0x10000);
+for (let c = 0; c < 0x80; c++) gbkCode[c] = c;
+{
+  const pair = new Uint8Array(2);
+  for (let lead = 0x81; lead <= 0xfe; lead++) for (let trail = 0x40; trail <= 0xfe; trail++) {
+    if (trail === 0x7f) continue;
+    pair[0] = lead; pair[1] = trail;
+    const c = GBK.decode(pair).charCodeAt(0);
+    if (c !== 0xfffd) gbkCode[c] = (lead << 8) | trail;   // (a code GBK leaves empty)
+  }
+  gbkCode[0x20ac] = 0x80;   // the euro sign: GBK's one single-byte character above ASCII
+}
 
 export class PacketReader {
   constructor(bytes) {
@@ -19,14 +36,16 @@ export class PacketReader {
   bytes(n) { const x = this.b.slice(this.pos, this.pos + n); this.pos += n; return x; }
   skip(n) { this.pos += n; return this; }
   string() { return this.fixedString(this.ushort()); }
-  fixedString(n) {
-    let s = '';
-    for (let i = 0; i < n; i++) s += String.fromCharCode(this.b[this.pos + i]);
-    this.pos += n;
+  fixedString(n) { const s = GBK.decode(this.b.subarray(this.pos, this.pos + n)); this.pos += n; return s; }
+  /** Fixed-width, NUL-padded string (e.g. 13-byte character names). */
+  paddedString(n) {
+    const end = this.pos + n;
+    let stop = this.pos;
+    while (stop < end && this.b[stop]) stop++;
+    const s = GBK.decode(this.b.subarray(this.pos, stop));
+    this.pos = end;
     return s;
   }
-  /** Fixed-width, NUL-padded string (e.g. 13-byte character names). */
-  paddedString(n) { return this.fixedString(n).replace(/\0.*$/s, ''); }
   rest() { return this.bytes(this.available); }
 }
 
@@ -50,9 +69,16 @@ export class PacketWriter {
   bytes(arr) { this._grow(arr.length); this.buf.set(arr, this.len); this.len += arr.length; return this; }
   zero(n) { this._grow(n); this.len += n; return this; }
   string(s) {
-    this.short(s.length);
-    for (let i = 0; i < s.length; i++) this.byte(s.charCodeAt(i));
-    return this;
+    // the length is that of the bytes, not of the characters: GBK text is longer than it reads
+    const out = new Uint8Array(s.length * 2);
+    let n = 0;
+    for (let i = 0; i < s.length; i++) {
+      const code = gbkCode[s.charCodeAt(i)];
+      if (!code) { out[n++] = 0x3f; continue; }   // ('?' for what GBK hasn't got, an emoji say)
+      if (code > 0xff) { out[n++] = code >> 8; out[n++] = code & 0xff; }
+      else out[n++] = code;
+    }
+    return this.short(n).bytes(out.subarray(0, n));
   }
   toBytes() { return this.buf.slice(0, this.len); }
 }
