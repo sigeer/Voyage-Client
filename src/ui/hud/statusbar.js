@@ -256,7 +256,7 @@ export class StatusBar {
     const out = [];
     let line = '', max = first;
     const push = () => { out.push(line.trim()); line = ''; max = rest; };
-    for (const word of text.split(' ')) {
+    for (const word of String(text).split(' ')) {
       const t = line ? `${line} ${word}` : word;
       if (ctx.measureText(t).width <= max) { line = t; continue; }
       if (line) push();
@@ -276,7 +276,7 @@ export class StatusBar {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (empty) { this.chat.value = ''; this.closeChat(); return; }
-      const t = this.chat.value.replace(/[^\x20-\x7e]/g, ' ').trim();
+      const t = this.chat.value.replace(/[\x00-\x1f\x7f]/g, ' ').trim();   // (Chinese goes out as it is: the packets are GBK)
       this.chat.value = '';
       this.remember(t);
       this.say(t);

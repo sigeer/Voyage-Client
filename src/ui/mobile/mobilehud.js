@@ -395,7 +395,7 @@ export class MobileHud {
   }
   /** Sent as the bar's own line is: kept in its history, then said through its checks (repeats, too fast). */
   send() {
-    const sb = this.g.statusBar, P = this.parts, t = P.input.value.replace(/[^\x20-\x7e]/g, ' ').trim();
+    const sb = this.g.statusBar, P = this.parts, t = P.input.value.replace(/[\x00-\x1f\x7f]/g, ' ').trim();   // (Chinese goes out as it is: the packets are GBK)
     P.input.value = '';
     if (t && sb) { sb.remember(t); sb.say(t); }
     this.closeSay();

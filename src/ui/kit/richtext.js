@@ -39,6 +39,16 @@ export function richText(ctx, text, width, ref, { base = '#000', size = 11, colo
       ctx.font = font();
       const w = ctx.measureText(word).width;
       if (x + w > width && x > line.x0 && word.trim()) newLine();
+      // a Chinese sentence has no spaces to break at: it is cut wherever the line ends
+      if (word.trim() && x + w > width && (x === line.x0 || /[^\s\x00-\x7e]/.test(word))) {
+        for (const ch of word) {
+          if (x > line.x0 && x + ctx.measureText(ch).width > width) newLine();
+          line.runs.push({ t: ch, x, color, bold });
+          if (opt !== null) line.opt = opt;
+          x += ctx.measureText(ch).width;
+        }
+        continue;
+      }
       if (x === line.x0 && !word.trim()) continue;
       line.runs.push({ t: word, x, color, bold });
       if (opt !== null) line.opt = opt;

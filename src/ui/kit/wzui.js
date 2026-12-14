@@ -157,15 +157,23 @@ export function overlayText(ctx, text, x, y, base) {
   uiText(ctx, text, x, y, { bold: true, size: 11, align: 'center', base, outline: '#000' });
 }
 
-/** Word-wrap helper for dialog text. */
+/** Word-wrap helper for dialog text. A word wider than the line (a Chinese run, or a long URL) is cut into what fits. */
 export function wrapText(ctx, text, width, size = 12) {
   ctx.save(); ctx.font = `${size}px Arial`;
   const out = [];
+  const fits = (s) => ctx.measureText(s).width <= width;
   for (const para of String(text).split('\n')) {
     let line = '';
     for (const word of para.split(' ')) {
       const t = line ? `${line} ${word}` : word;
-      if (ctx.measureText(t).width > width && line) { out.push(line); line = word; } else line = t;
+      if (line && !fits(t)) { out.push(line); line = ''; }
+      if (line) { line = `${line} ${word}`; if (fits(line)) continue; line = ''; }
+      if (fits(word)) { line = word; continue; }
+      // the word is too wide for a line of its own: cut it into what fits, the rest carrying on
+      for (const ch of word) {
+        if (line && !fits(line + ch)) { out.push(line); line = ''; }
+        line += ch;
+      }
     }
     out.push(line);
   }
